@@ -11,12 +11,21 @@ from .._pagination import (
 )
 from ..models.common import BulkDeleteResult, ImportResult
 from ..models.sources import (
+    ConnectSourceParams,
+    ConnectSourceResult,
     CreateSourceParams,
+    DisconnectSourceResult,
     PendingVerification,
+    RecoveryItem,
+    RecoveryItemStatus,
     Source,
+    SourceConnection,
     SourceWithSecret,
+    UpdateSourceConnectionParams,
     UpdateSourceParams,
+    connect_source_body,
     update_source_body,
+    update_source_connection_body,
 )
 from ._base import AsyncResource, SyncResource, _to_body, _warn_ignored
 
@@ -102,6 +111,87 @@ class Sources(SyncResource):
         waiting.
         """
         self._request("POST", f"/api/sources/{id}/pending-verification/adopt")
+
+    def get_connection(self, id: str) -> SourceConnection | None:
+        """The source's connection to its provider, or None when it isn't connected.
+
+        Connections are to Stripe, GitHub or Paddle. The stored API key is never returned.
+        """
+        resp = self._request("GET", f"/api/sources/{id}/connection")
+        connection = resp.get("connection")
+        return None if connection is None else self._parse(SourceConnection, connection)
+
+    def connect(
+        self, id: str, params: ConnectSourceParams | dict[str, Any]
+    ) -> ConnectSourceResult:
+        """Connect the source to its provider with a least-privilege API key.
+
+        Hookbase registers a webhook at the source's ingest URL, takes its signing secret from the
+        provider, sets the source up to verify it, and turns on recovery of events the provider
+        fails to deliver (Pro and Business plans). The key is stored encrypted and never returned.
+        Admin or owner only; 10 attempts an hour per organization, shared with key updates.
+
+        Not retried after a 5xx, a timeout or a dropped connection, since a second attempt could
+        register the webhook twice (a 429 is still retried). When that happens, including a 503
+        with code ``CONNECT_OUTCOME_UNKNOWN``, call :meth:`get_connection` to see whether it
+        connected before trying again.
+        """
+        body = connect_source_body(params)
+        resp = self._request(
+            "PUT", f"/api/sources/{id}/connection", json=body, retry_ambiguous=False,
+        )
+        return self._parse(ConnectSourceResult, resp)
+
+    def update_connection(
+        self, id: str, params: UpdateSourceConnectionParams | dict[str, Any]
+    ) -> SourceConnection:
+        """Replace the connection's API key, turn recovery on or off, or both.
+
+        A new key must belong to the same provider account and environment. Like :meth:`connect`,
+        a request that carries ``credential`` is not retried after a 5xx, a timeout or a dropped
+        connection; one that only sets ``reconcile_enabled`` is.
+        """
+        body = update_source_connection_body(params)
+        resp = self._request(
+            "PATCH", f"/api/sources/{id}/connection", json=body,
+            retry_ambiguous="credential" not in body,
+        )
+        return self._parse(SourceConnection, resp.get("connection", resp))
+
+    def disconnect(self, id: str) -> DisconnectSourceResult:
+        """Delete the webhook Hookbase registered and the stored key, and stop recovery.
+
+        A provider failure doesn't fail the request: the result says what became of the webhook.
+        The source keeps its current settings, including the signing secret.
+        """
+        resp = self._request("DELETE", f"/api/sources/{id}/connection")
+        return self._parse(DisconnectSourceResult, resp)
+
+    def run_recovery(self, id: str) -> bool:
+        """Queue a recovery run now instead of at the next scheduled one. True when queued.
+
+        The run starts within a minute; read :meth:`get_connection` for its result (``last_run``).
+        A refusal is a :class:`~hookbase.ConflictError` whose ``details["reason"]`` is pending,
+        credential_invalid, disabled, running or too_soon.
+        """
+        resp = self._request("POST", f"/api/sources/{id}/connection/reconcile")
+        return bool(resp.get("queued", False))
+
+    def list_recovery_items(
+        self,
+        id: str,
+        *,
+        status: RecoveryItemStatus | None = None,
+        limit: int | None = None,
+    ) -> builtins.list[RecoveryItem]:
+        """The recovery ledger: events recovery found missing for the source, newest first.
+
+        ``status`` is pending, recovered or gave_up (all when None); ``limit`` is 1 to 100, 50 by
+        default. Empty when the source isn't connected.
+        """
+        params = self._clean_params({"status": status, "limit": limit})
+        resp = self._request("GET", f"/api/sources/{id}/connection/items", params=params)
+        return self._parse_list(RecoveryItem, resp.get("items", []))
 
     def export(self, *, ids: builtins.list[str] | None = None) -> dict[str, Any]:
         params = {"ids": ",".join(ids)} if ids else None
@@ -207,6 +297,87 @@ class AsyncSources(AsyncResource):
         waiting.
         """
         await self._request("POST", f"/api/sources/{id}/pending-verification/adopt")
+
+    async def get_connection(self, id: str) -> SourceConnection | None:
+        """The source's connection to its provider, or None when it isn't connected.
+
+        Connections are to Stripe, GitHub or Paddle. The stored API key is never returned.
+        """
+        resp = await self._request("GET", f"/api/sources/{id}/connection")
+        connection = resp.get("connection")
+        return None if connection is None else self._parse(SourceConnection, connection)
+
+    async def connect(
+        self, id: str, params: ConnectSourceParams | dict[str, Any]
+    ) -> ConnectSourceResult:
+        """Connect the source to its provider with a least-privilege API key.
+
+        Hookbase registers a webhook at the source's ingest URL, takes its signing secret from the
+        provider, sets the source up to verify it, and turns on recovery of events the provider
+        fails to deliver (Pro and Business plans). The key is stored encrypted and never returned.
+        Admin or owner only; 10 attempts an hour per organization, shared with key updates.
+
+        Not retried after a 5xx, a timeout or a dropped connection, since a second attempt could
+        register the webhook twice (a 429 is still retried). When that happens, including a 503
+        with code ``CONNECT_OUTCOME_UNKNOWN``, call :meth:`get_connection` to see whether it
+        connected before trying again.
+        """
+        body = connect_source_body(params)
+        resp = await self._request(
+            "PUT", f"/api/sources/{id}/connection", json=body, retry_ambiguous=False,
+        )
+        return self._parse(ConnectSourceResult, resp)
+
+    async def update_connection(
+        self, id: str, params: UpdateSourceConnectionParams | dict[str, Any]
+    ) -> SourceConnection:
+        """Replace the connection's API key, turn recovery on or off, or both.
+
+        A new key must belong to the same provider account and environment. Like :meth:`connect`,
+        a request that carries ``credential`` is not retried after a 5xx, a timeout or a dropped
+        connection; one that only sets ``reconcile_enabled`` is.
+        """
+        body = update_source_connection_body(params)
+        resp = await self._request(
+            "PATCH", f"/api/sources/{id}/connection", json=body,
+            retry_ambiguous="credential" not in body,
+        )
+        return self._parse(SourceConnection, resp.get("connection", resp))
+
+    async def disconnect(self, id: str) -> DisconnectSourceResult:
+        """Delete the webhook Hookbase registered and the stored key, and stop recovery.
+
+        A provider failure doesn't fail the request: the result says what became of the webhook.
+        The source keeps its current settings, including the signing secret.
+        """
+        resp = await self._request("DELETE", f"/api/sources/{id}/connection")
+        return self._parse(DisconnectSourceResult, resp)
+
+    async def run_recovery(self, id: str) -> bool:
+        """Queue a recovery run now instead of at the next scheduled one. True when queued.
+
+        The run starts within a minute; read :meth:`get_connection` for its result (``last_run``).
+        A refusal is a :class:`~hookbase.ConflictError` whose ``details["reason"]`` is pending,
+        credential_invalid, disabled, running or too_soon.
+        """
+        resp = await self._request("POST", f"/api/sources/{id}/connection/reconcile")
+        return bool(resp.get("queued", False))
+
+    async def list_recovery_items(
+        self,
+        id: str,
+        *,
+        status: RecoveryItemStatus | None = None,
+        limit: int | None = None,
+    ) -> builtins.list[RecoveryItem]:
+        """The recovery ledger: events recovery found missing for the source, newest first.
+
+        ``status`` is pending, recovered or gave_up (all when None); ``limit`` is 1 to 100, 50 by
+        default. Empty when the source isn't connected.
+        """
+        params = self._clean_params({"status": status, "limit": limit})
+        resp = await self._request("GET", f"/api/sources/{id}/connection/items", params=params)
+        return self._parse_list(RecoveryItem, resp.get("items", []))
 
     async def export(self, *, ids: builtins.list[str] | None = None) -> dict[str, Any]:
         params = {"ids": ",".join(ids)} if ids else None

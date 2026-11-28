@@ -38,9 +38,11 @@ class SyncResource:
         json: Any = None,
         params: dict[str, Any] | None = None,
         idempotency_key: str | None = None,
+        retry_ambiguous: bool = True,
     ) -> Any:
         return self._transport.request(
-            method, path, json=json, params=params, idempotency_key=idempotency_key
+            method, path, json=json, params=params, idempotency_key=idempotency_key,
+            retry_ambiguous=retry_ambiguous,
         )
 
     def _parse(self, model: type[T], data: Any) -> T:
@@ -69,9 +71,11 @@ class AsyncResource:
         json: Any = None,
         params: dict[str, Any] | None = None,
         idempotency_key: str | None = None,
+        retry_ambiguous: bool = True,
     ) -> Any:
         return await self._transport.request(
-            method, path, json=json, params=params, idempotency_key=idempotency_key
+            method, path, json=json, params=params, idempotency_key=idempotency_key,
+            retry_ambiguous=retry_ambiguous,
         )
 
     def _parse(self, model: type[T], data: Any) -> T:
