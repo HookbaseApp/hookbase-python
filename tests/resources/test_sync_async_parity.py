@@ -448,6 +448,42 @@ CASES.update({
 })
 
 
+CONN = {"id": "conn_1", "provider": "stripe", "environment": "test", "status": "active",
+        "credentialHint": "rk_test_…abcd", "reconcileEnabled": True}
+
+# Added for API 2026-11 (4.3.0): connected sources.
+CASES.update({
+    "sources.get_connection": (lambda c: c.sources.get_connection("src_1"), "GET",
+                               "/api/sources/src_1/connection", {"connection": CONN}, None,
+                               lambda r: r.credential_hint == "rk_test_…abcd"),
+    "sources.connect": (lambda c: c.sources.connect("src_1", {"provider": "stripe",
+                                                              "credential": "rk_test_k"}),
+                        "PUT", "/api/sources/src_1/connection",
+                        {"connection": CONN, "warnings": ["w"]},
+                        {"provider": "stripe", "credential": "rk_test_k"},
+                        lambda r: r.connection.id == "conn_1" and r.warnings == ["w"]),
+    "sources.update_connection": (lambda c: c.sources.update_connection(
+                                      "src_1", {"reconcileEnabled": False}),
+                                  "PATCH", "/api/sources/src_1/connection",
+                                  {"connection": {**CONN, "reconcileEnabled": False}},
+                                  {"reconcileEnabled": False},
+                                  lambda r: r.reconcile_enabled is False),
+    "sources.disconnect": (lambda c: c.sources.disconnect("src_1"), "DELETE",
+                           "/api/sources/src_1/connection",
+                           {"success": True, "remoteRemoved": True, "retrying": False,
+                            "message": None}, None, lambda r: r.remote_removed is True),
+    "sources.run_recovery": (lambda c: c.sources.run_recovery("src_1"), "POST",
+                             "/api/sources/src_1/connection/reconcile", {"queued": True}, None,
+                             lambda r: r is True),
+    "sources.list_recovery_items": (lambda c: c.sources.list_recovery_items(
+                                        "src_1", status="gave_up", limit=5),
+                                    "GET", "/api/sources/src_1/connection/items",
+                                    {"items": [{"providerEventId": "evt_1",
+                                                "method": "self_ingest",
+                                                "status": "gave_up", "attempts": 3}]},
+                                    None, lambda r: r[0].attempts == 3),
+})
+
 
 def _sync(client: Hookbase, call: Callable[[Any], Any]) -> Any:
     return call(_Ns(client))

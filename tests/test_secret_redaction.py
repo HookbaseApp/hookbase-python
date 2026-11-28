@@ -20,6 +20,7 @@ from hookbase import AsyncHookbase
 from hookbase.models import (
     ApiKeyWithSecret,
     AzureBlobConfig,
+    ConnectSourceParams,
     CreateCronJobParams,
     CreateDestinationParams,
     CreateEndpointParams,
@@ -41,6 +42,7 @@ from hookbase.models import (
     UpdateCronJobParams,
     UpdateDestinationParams,
     UpdateEndpointParams,
+    UpdateSourceConnectionParams,
     UpdateSourceParams,
     WebhookEndpoint,
 )
@@ -148,6 +150,11 @@ CREDENTIAL_CASES: list[tuple[type[pydantic.BaseModel], dict[str, Any], dict[str,
      {"name": "S", "signingSecret": SECRET}),
     (UpdateSourceParams, {"signingSecret": SECRET, "verifyToken": SECRET},
      {"signingSecret": [SECRET]}),
+    # The provider API key for a connected source.
+    (ConnectSourceParams, {"provider": "stripe", "credential": SECRET, "events": ["*"]},
+     {"events": ["*"], "credential": SECRET}),
+    (UpdateSourceConnectionParams, {"credential": SECRET, "reconcileEnabled": True},
+     {"credential": [SECRET]}),
     (CreateDestinationParams,
      {"name": "D", "headers": HEADERS, "authType": "basic", "authConfig": AUTH,
       "config": {"accessKeyId": "AKIA", "secretAccessKey": SECRET}},

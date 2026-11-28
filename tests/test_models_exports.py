@@ -54,3 +54,14 @@ def test_models_added_in_4_2_are_exported():
         "EventDebugRouteCircuit",
     ]
     assert [name for name in added if name not in m.__all__ or not hasattr(m, name)] == []
+
+
+def test_models_added_in_4_3_are_exported():
+    import hookbase.models as m
+
+    added = [
+        "SourceConnection", "SourceConnectionSummary", "ConnectSourceParams",
+        "UpdateSourceConnectionParams", "ConnectSourceResult", "DisconnectSourceResult",
+        "RecoveryRun", "RecoveryItem", "EventRecovery", "PriorSourceSettings", "GithubTarget",
+    ]
+    assert [name for name in added if name not in m.__all__ or not hasattr(m, name)] == []

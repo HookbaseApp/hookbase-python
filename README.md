@@ -102,6 +102,23 @@ client.sources.rotate_verify_token(wa.id)
 pending = client.sources.get_pending_verification("notion")
 client.sources.adopt_pending_verification("notion")
 
+# Connected sources: give Hookbase a least-privilege provider key (Stripe, GitHub or Paddle) and
+# it registers the webhook, holds its signing secret, and recovers events the provider failed to
+# deliver (Pro and Business). The key is never returned or logged, and ConnectSourceParams
+# leaves it out of repr().
+result = client.sources.connect("src_id", {"provider": "stripe", "credential": "rk_live_..."})
+result.connection.status, result.connection.credential_hint, result.warnings
+client.sources.connect("src_gh", {"provider": "github", "credential": "github_pat_...",
+                                  "githubRepository": "acme/api", "events": ["push"]})
+client.sources.get_connection("src_id")  # None when not connected; .last_run, .recovered_total
+client.sources.update_connection("src_id", {"credential": "rk_live_..."})  # replace the key
+client.sources.update_connection("src_id", {"reconcileEnabled": False})
+client.sources.run_recovery("src_id")  # True; ConflictError with details["reason"] if refused
+client.sources.list_recovery_items("src_id", status="gave_up", limit=20)
+client.sources.disconnect("src_id")    # .remote_removed, .retrying, .message
+client.sources.get("src_id").connection  # summary on list() and get(); None if not connected
+client.events.get("evt_id").recovery     # .method, .recovered_at when recovery delivered it
+
 # Provider catalog: which secret each provider needs (public, no auth needed)
 for p in client.providers.list(category="payments").providers:
     print(p.hookbase_provider, p.signature_verification and p.signature_verification.secret_source)
@@ -380,6 +397,10 @@ Up to `max_retries` retries (default 3):
   is retried only when it carries an idempotency key (`outbound.messages.send` always does).
 - **A connection that was never made** is always retried.
 - **Other 4xx** responses are never retried.
+- `sources.connect()`, and `sources.update_connection()` with a `credential`, are not retried
+  after a 5xx, a read timeout or a dropped connection, since a second attempt could register the
+  provider webhook twice. A 429 is still retried. After such a failure (or a 503 with code
+  `CONNECT_OUTCOME_UNKNOWN`), call `sources.get_connection()` before connecting again.
 
 ### Pydantic Models
 
@@ -398,6 +419,23 @@ source = client.sources.create({"name": "GitHub", "slug": "github", "provider": 
 # `provider` is any string (hookbase.models.KNOWN_SOURCE_PROVIDERS lists today's values), so a
 # source with a provider newer than this package still parses.
 ```
+
+## Upgrading to 4.3
+
+- Connected sources: `sources.connect()`, `get_connection()`, `update_connection()`,
+  `disconnect()`, `run_recovery()` and `list_recovery_items()`, with the models
+  `ConnectSourceParams`, `UpdateSourceConnectionParams`, `SourceConnection`,
+  `ConnectSourceResult`, `DisconnectSourceResult`, `RecoveryRun` and `RecoveryItem`.
+  `credential` is left out of `repr()`, `str()` and validation errors, and is never logged.
+  `connect()` (and `update_connection()` with a `credential`) is not retried after a 5xx, a
+  timeout or a dropped connection; see [Retries](#retries).
+- `Source.connection` (`SourceConnectionSummary`: provider, status, environment,
+  reconcile_enabled) on `list()` and `get()`, None when the source isn't connected.
+- `EventDetail.recovery` and `events.debug().event.recovery` (`EventRecovery`: method,
+  recovered_at), set when recovery got the event to its source.
+- The connection error codes (`INVALID_CREDENTIAL`, `PROVIDER_CREDENTIAL_INVALID`,
+  `CONNECTION_CONFLICT`, `CONNECT_OUTCOME_UNKNOWN`, ...) arrive in `APIError.code`; a refused
+  `run_recovery()` carries its `reason` in `details`, and a 429 its `retryAfter` there too.
 
 ## Upgrading to 4.2
 

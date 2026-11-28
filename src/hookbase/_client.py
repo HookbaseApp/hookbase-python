@@ -74,11 +74,18 @@ def _parse_retry_after(header: str | None, now: float | None = None) -> float:
 # server (a 5xx, a read timeout, a dropped connection) can do it twice. Only retry those when the
 # request carries an idempotency key the server can deduplicate on. A 429 was rejected before any
 # work was done, and a connect failure never reached the server, so those stay retryable.
+#
+# A few requests that are not POSTs have the same problem, and the resource opts them out with
+# `retry_ambiguous=False`: a source connect (PUT /connection, or a PATCH that carries a new key)
+# registers a webhook at the provider and spends the hourly connect limit, so sending it again after
+# an unknown outcome can register the webhook twice.
 _NON_IDEMPOTENT_METHODS = frozenset({"POST"})
 
 
-def _may_repeat(method: str, idempotency_key: str | None) -> bool:
+def _may_repeat(method: str, idempotency_key: str | None, retry_ambiguous: bool = True) -> bool:
     """Whether a request that may already have been processed is safe to send again."""
+    if not retry_ambiguous:
+        return False
     return method.upper() not in _NON_IDEMPOTENT_METHODS or bool(idempotency_key)
 
 
@@ -252,10 +259,17 @@ class SyncTransport(_BaseTransport):
         json: Any = None,
         params: dict[str, Any] | None = None,
         idempotency_key: str | None = None,
+        retry_ambiguous: bool = True,
     ) -> Any:
+        """Send one request, retrying as the module's retry policy allows.
+
+        ``retry_ambiguous=False`` never resends after a failure the server may have acted on (a
+        5xx, a read timeout, a dropped connection), whatever the method. A 429, and a connection
+        that was never made, are still retried.
+        """
         kwargs = self._request_kwargs(json, params, idempotency_key)
         url = self._url(path)
-        repeatable = _may_repeat(method, idempotency_key)
+        repeatable = _may_repeat(method, idempotency_key, retry_ambiguous)
         self._log(method, path, kwargs["params"])
 
         last_exc: Exception | None = None
@@ -337,12 +351,19 @@ class AsyncTransport(_BaseTransport):
         json: Any = None,
         params: dict[str, Any] | None = None,
         idempotency_key: str | None = None,
+        retry_ambiguous: bool = True,
     ) -> Any:
+        """Send one request, retrying as the module's retry policy allows.
+
+        ``retry_ambiguous=False`` never resends after a failure the server may have acted on (a
+        5xx, a read timeout, a dropped connection), whatever the method. A 429, and a connection
+        that was never made, are still retried.
+        """
         import asyncio
 
         kwargs = self._request_kwargs(json, params, idempotency_key)
         url = self._url(path)
-        repeatable = _may_repeat(method, idempotency_key)
+        repeatable = _may_repeat(method, idempotency_key, retry_ambiguous)
         self._log(method, path, kwargs["params"])
 
         last_exc: Exception | None = None

@@ -7,6 +7,8 @@ Policy (shared by every Hookbase SDK):
   repeat: any method but POST, or a POST that carries an idempotency key.
 * A connection that was never made is always retried.
 * Every other 4xx is never retried.
+* A source connect, and a connection update that carries a key, are not retried after a 5xx, a
+  read timeout or a dropped connection, whatever the method (test_source_connections.py).
 """
 
 from __future__ import annotations

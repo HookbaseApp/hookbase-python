@@ -7,6 +7,7 @@ from pydantic import field_validator, model_validator
 
 from ._base import HookbaseModel
 from .deliveries import Delivery, DeliveryStatus
+from .sources import EventRecovery
 
 # The API derives it from the event's deliveries: delivered, failed, partial (some delivered),
 # pending, no_routes (no route matched) or duplicate. Any string, so a later one still parses.
@@ -64,6 +65,9 @@ class EventDetail(HookbaseModel):
     mask_fields: Any = None
     transient: bool = False
     deliveries: list[EventDelivery] = []
+    recovery: EventRecovery | None = None
+    """Set when the provider had failed to deliver the event and connected-source recovery got it
+    to the source; otherwise None."""
 
     @field_validator("headers", mode="before")
     @classmethod
@@ -103,6 +107,8 @@ class EventDebugEvent(HookbaseModel):
     signature_valid: int | None = None
     received_at: str = ""
     ip_address: str | None = None
+    recovery: EventRecovery | None = None
+    """Set when connected-source recovery got the event to its source; otherwise None."""
 
     @field_validator("headers", mode="before")
     @classmethod
