@@ -430,9 +430,12 @@ class CreateSourceParams(HookbaseModel):
     #: What to supply depends on the provider (the catalog's signatureVerification.secretSource,
     #: see client.providers.get):
     #:   - "provider": the vendor issues it. Required for several (standard-webhooks and its
-    #:     aliases, airtable, gitlab-signing-token, supabase-auth-hooks, jira, discord, sendgrid);
-    #:     a missing or malformed one is a 400.
+    #:     aliases, airtable, gitlab-signing-token, supabase-auth-hooks, discord, sendgrid); a
+    #:     missing or malformed one is a 400.
     #:   - "operator": omit it and the API generates one, returned once on the created source.
+    #:   - "either" (tally, sumsub, launchdarkly, bitbucket, jira, heroku, calendly): the vendor
+    #:     issues a secret and also accepts one typed in. Omit it and the API generates one,
+    #:     returned once on the created source, to paste into the vendor; or paste the vendor's.
     #:   - "public_key": the vendor's public key (PEM or base64).
     #:   - "built_in" (wise, wise-sandbox, aws-sns): send nothing; any secret is a 400.
     #: With a verification_method other than "signature" it is the credential instead: the bearer

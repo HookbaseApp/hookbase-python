@@ -133,6 +133,9 @@ client.events.get("evt_id").recovery     # .method, .recovered_at when recovery 
 for p in client.providers.list(category="payments").providers:
     print(p.hookbase_provider, p.signature_verification and p.signature_verification.secret_source)
 client.providers.get("stripe").signature_verification
+# secret_source "operator" or "either" (jira, bitbucket...): omit signing_secret on create and the
+# created source carries a generated one, shown once, to paste into the vendor ("either" also
+# takes the vendor's own secret)
 
 # Record the catalog entry a source is made from (create only). Entries with no verifier of
 # their own, such as Salesforce, save as Custom HMAC:

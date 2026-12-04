@@ -31,8 +31,11 @@ class ProviderSignatureVerificationSummary(HookbaseModel):
 
     ``secret_source`` says who produces the credential: "provider" (the vendor issues it; paste
     it as signing_secret), "operator" (Hookbase generates it when omitted; paste it into the
-    vendor), "public_key" (paste the vendor's public key), "built_in" (nothing to enter; events
-    are still verified) or "none" (the vendor does not sign).
+    vendor), "either" (the vendor issues one and also accepts one typed in: omit it and Hookbase
+    generates one, returned once on create, to paste into the vendor, or paste the vendor's;
+    rotate_secret is allowed, as for "operator"), "public_key" (paste the vendor's public key),
+    "built_in" (nothing to enter; events are still verified) or "none" (the vendor does not
+    sign).
     """
 
     supported: bool = False
