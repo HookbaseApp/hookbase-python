@@ -69,12 +69,12 @@ class Sources(SyncResource):
     def rotate_secret(self, id: str) -> str:
         """Replace the signing secret with a new Hookbase-generated one and return it.
 
-        Only for providers whose secret Hookbase generates (catalog secretSource "operator" or
-        "none"). The API answers 400 (:class:`~hookbase.ValidationError`) when there is nothing
-        it can generate: providers that verify without a secret (wise, aws-sns), public-key
-        providers (discord, sendgrid...), vendor-issued secrets (stripe, standard-webhooks...)
-        and secrets issued after registration (asana, notion). Rotate those at the vendor, then
-        set the new value with :meth:`update`.
+        Only for providers whose secret Hookbase can generate (catalog secretSource "operator",
+        "either" or "none"). The API answers 400 (:class:`~hookbase.ValidationError`) when there
+        is nothing it can generate: providers that verify without a secret (wise, aws-sns),
+        public-key providers (discord, sendgrid...), vendor-issued secrets (stripe,
+        standard-webhooks...) and secrets issued after registration (asana, notion). Rotate those
+        at the vendor, then set the new value with :meth:`update`.
         """
         resp = self._request("POST", f"/api/sources/{id}/rotate-secret")
         return resp.get("signingSecret", "")
@@ -255,12 +255,12 @@ class AsyncSources(AsyncResource):
     async def rotate_secret(self, id: str) -> str:
         """Replace the signing secret with a new Hookbase-generated one and return it.
 
-        Only for providers whose secret Hookbase generates (catalog secretSource "operator" or
-        "none"). The API answers 400 (:class:`~hookbase.ValidationError`) when there is nothing
-        it can generate: providers that verify without a secret (wise, aws-sns), public-key
-        providers (discord, sendgrid...), vendor-issued secrets (stripe, standard-webhooks...)
-        and secrets issued after registration (asana, notion). Rotate those at the vendor, then
-        set the new value with :meth:`update`.
+        Only for providers whose secret Hookbase can generate (catalog secretSource "operator",
+        "either" or "none"). The API answers 400 (:class:`~hookbase.ValidationError`) when there
+        is nothing it can generate: providers that verify without a secret (wise, aws-sns),
+        public-key providers (discord, sendgrid...), vendor-issued secrets (stripe,
+        standard-webhooks...) and secrets issued after registration (asana, notion). Rotate those
+        at the vendor, then set the new value with :meth:`update`.
         """
         resp = await self._request("POST", f"/api/sources/{id}/rotate-secret")
         return resp.get("signingSecret", "")
