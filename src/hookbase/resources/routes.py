@@ -4,9 +4,13 @@ import builtins
 from typing import Any
 
 from .._pagination import (
+    AsyncCursorPage,
     AsyncOffsetPage,
+    SyncCursorPage,
     SyncOffsetPage,
+    _async_fetch_cursor_page,
     _async_fetch_offset_page,
+    _fetch_cursor_page,
     _fetch_offset_page,
 )
 from ..models.common import BulkDeleteResult, ImportResult
@@ -15,6 +19,7 @@ from ..models.routes import (
     CircuitStatusInfo,
     CreateRouteParams,
     Route,
+    ShadowDelivery,
     UpdateRouteParams,
 )
 from ._base import AsyncResource, SyncResource, _to_body, _warn_ignored
@@ -68,6 +73,30 @@ class Routes(SyncResource):
     ) -> None:
         body = _to_body(params)
         self._request("PATCH", f"/api/routes/{id}/circuit-config", json=body)
+
+    def list_shadow_deliveries(
+        self,
+        id: str,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> SyncCursorPage[ShadowDelivery]:
+        """A shadow route's copies, newest first.
+
+        A shadow route (one whose destination has purpose "shadow") sends sampled copies of
+        matching events with personal data replaced by fakes, once each with no retries. Copies
+        never create deliveries, so this log is their only record; a live route's log is empty.
+
+        Cursor-paginated: pass ``next_cursor`` from the previous page as ``cursor``, or iterate
+        ``auto_paging_iter()``. ``limit`` is 1 to 100 (the API's default is 50). An unknown route
+        raises :class:`~hookbase.NotFoundError`, and a cursor the API didn't issue a 400 with code
+        ``INVALID_CURSOR``.
+        """
+        params = self._clean_params({"limit": limit, "cursor": cursor})
+        return _fetch_cursor_page(
+            self._transport, f"/api/routes/{id}/shadow-deliveries", params, ShadowDelivery,
+            data_key="shadowDeliveries",
+        )
 
     def bulk_update(
         self, ids: list[str], is_active: bool,
@@ -148,6 +177,30 @@ class AsyncRoutes(AsyncResource):
     ) -> None:
         body = _to_body(params)
         await self._request("PATCH", f"/api/routes/{id}/circuit-config", json=body)
+
+    async def list_shadow_deliveries(
+        self,
+        id: str,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> AsyncCursorPage[ShadowDelivery]:
+        """A shadow route's copies, newest first.
+
+        A shadow route (one whose destination has purpose "shadow") sends sampled copies of
+        matching events with personal data replaced by fakes, once each with no retries. Copies
+        never create deliveries, so this log is their only record; a live route's log is empty.
+
+        Cursor-paginated: pass ``next_cursor`` from the previous page as ``cursor``, or iterate
+        ``auto_paging_iter()``. ``limit`` is 1 to 100 (the API's default is 50). An unknown route
+        raises :class:`~hookbase.NotFoundError`, and a cursor the API didn't issue a 400 with code
+        ``INVALID_CURSOR``.
+        """
+        params = self._clean_params({"limit": limit, "cursor": cursor})
+        return await _async_fetch_cursor_page(
+            self._transport, f"/api/routes/{id}/shadow-deliveries", params, ShadowDelivery,
+            data_key="shadowDeliveries",
+        )
 
     async def bulk_update(
         self, ids: list[str], is_active: bool,

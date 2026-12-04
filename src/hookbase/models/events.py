@@ -7,6 +7,7 @@ from pydantic import field_validator, model_validator
 
 from ._base import HookbaseModel
 from .deliveries import Delivery, DeliveryStatus
+from .routes import RouteMode
 from .sources import EventRecovery
 
 # The API derives it from the event's deliveries: delivered, failed, partial (some delivered),
@@ -204,6 +205,33 @@ class EventDebugDelivery(HookbaseModel):
         return 0 if v is None else v
 
 
+class EventDebugShadowSample(HookbaseModel):
+    """Whether a shadow route copies this event (`EventDebugFilterEvaluation.shadow`)."""
+
+    in_sample: bool = False
+    """Whether the event is in the route's sample, by the route's current settings."""
+    note: str = ""
+    """What the route does with this event, in a sentence."""
+
+
+class EventDebugFilterEvaluation(HookbaseModel):
+    """How one of the source's routes treats the event, as `events.debug` reports it."""
+
+    route_id: str
+    route_name: str = ""
+    has_filter: bool = False
+    evaluation: Any = None
+    """The filter's evaluation trace (whether it passed, and each condition's result); None
+    when the route has no filter or its conditions didn't parse."""
+    parse_error: str | None = None
+    mode: RouteMode = "live"
+    """The route's mode: "shadow" routes copy a sample of events and make no deliveries."""
+    sample_rate: float | None = None
+    """A shadow route's share of matching events copied (0.0001 to 1); None for a live route."""
+    shadow: EventDebugShadowSample | None = None
+    """Shadow routes only: whether this event gets a copy."""
+
+
 class EventDebugInfo(HookbaseModel):
     """The result of `events.debug`."""
 
@@ -212,9 +240,17 @@ class EventDebugInfo(HookbaseModel):
     """The stored payload; None for a transient event or one whose payload has expired."""
     transient: bool = False
     deliveries: list[EventDebugDelivery] = []
+    filter_evaluations: list[EventDebugFilterEvaluation] = []
+    """One entry per route of the event's source, as ingest sees them now: its filter's verdict,
+    and for a shadow route its sample rate and whether the event is in the sample."""
     curl_command: str = ""
     """A curl command that re-sends the event to its source. Empty for a transient event, whose
     payload is not stored."""
+
+    @field_validator("filter_evaluations", mode="before")
+    @classmethod
+    def _null_evaluations(cls, v: Any) -> Any:
+        return [] if v is None else v
 
     @model_validator(mode="before")
     @classmethod

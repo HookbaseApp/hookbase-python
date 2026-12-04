@@ -543,7 +543,10 @@ def _extract_cursor_data(
     """Extract items + pagination from a cursor-based API response.
 
     Most cursor lists nest `hasMore`/`nextCursor` under `pagination`; inbound
-    events (`GET /api/events`) put them at the top level next to `events`.
+    events (`GET /api/events`) put them at the top level next to `events`. A
+    list that sends no `hasMore` at all (a shadow route's copies,
+    `GET /api/routes/:id/shadow-deliveries`) has more while it hands out a
+    `nextCursor`, which is null on its last page.
     """
     if not isinstance(resp, dict):
         return [], False, None
@@ -552,8 +555,10 @@ def _extract_cursor_data(
     pagination = resp.get("pagination")
     if not isinstance(pagination, dict):
         pagination = resp
-    has_more = pagination.get("hasMore", pagination.get("has_more", False))
     next_cursor = pagination.get("nextCursor", pagination.get("next_cursor"))
+    has_more = pagination.get("hasMore", pagination.get("has_more"))
+    if has_more is None:
+        has_more = next_cursor is not None
 
     return items if isinstance(items, list) else [], bool(has_more), next_cursor
 

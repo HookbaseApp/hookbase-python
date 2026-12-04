@@ -484,6 +484,23 @@ CASES.update({
                                     None, lambda r: r[0].attempts == 3),
 })
 
+SHADOW_COPY = {"id": "shd_row_1", "eventId": "evt_1", "routeId": "rte_1",
+               "destinationId": "dst_1", "status": "delivered", "reason": None,
+               "statusCode": 200, "latencyMs": 40, "error": None, "responseExcerpt": None,
+               "scrubbedValues": 2, "createdAt": "2026-12-04T10:00:00.000Z",
+               "completedAt": "2026-12-04T10:00:00.040Z"}
+
+# Added for API 2026-12 (4.4.0): shadow traffic.
+CASES.update({
+    "routes.list_shadow_deliveries": (lambda c: c.routes.list_shadow_deliveries(
+                                          "rte_1", limit=10, cursor="c1"),
+                                      "GET", "/api/routes/rte_1/shadow-deliveries",
+                                      {"shadowDeliveries": [SHADOW_COPY], "nextCursor": "c2"},
+                                      None,
+                                      lambda r: r.data[0].scrubbed_values == 2
+                                      and r.has_more is True and r.next_cursor == "c2"),
+})
+
 
 def _sync(client: Hookbase, call: Callable[[Any], Any]) -> Any:
     return call(_Ns(client))

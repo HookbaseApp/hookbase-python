@@ -26,6 +26,11 @@ PartitionBy = Literal["date", "hour", "source"]
 FieldMappingType = Literal["string", "number", "boolean", "timestamp", "json"]
 ThrottleMode = Literal["off", "rate", "concurrency"]
 RateUnit = Literal["second", "minute", "hour"]
+#: What a destination is for, fixed when it is created. "live" (the default) gets deliveries.
+#: "shadow" gets sampled copies of its routes' events with personal data replaced by fakes, for a
+#: dev tunnel or a preview deployment, and never gets production deliveries. Any string, so a
+#: value added later still parses.
+DestinationPurpose = Union[Literal["live", "shadow"], str]
 
 
 class FieldMapping(HookbaseModel):
@@ -143,6 +148,10 @@ class Destination(HookbaseModel):
     has_signing_secret: bool = False
     """Whether deliveries to this destination are signed (HTTP destinations only). The secret
     itself is returned once, by `create`; after that use `destinations.reveal_secret`."""
+    purpose: DestinationPurpose = "live"
+    """"live", or "shadow" for a shadow destination (its routes send sampled, scrubbed copies
+    instead of deliveries). Set on create and never changed. Returned by create, get and list;
+    "live" when the response doesn't say."""
     delivery_count: int = 0
     last_delivery_at: str | None = None
     created_at: str = ""
@@ -310,6 +319,14 @@ class CreateDestinationParams(HookbaseModel):
     use_static_ip: bool | None = None
     batch_size: int | None = None
     batch_window_seconds: int | None = None
+    purpose: DestinationPurpose | None = None
+    """"shadow" makes a shadow destination: its routes send sampled copies of matching events,
+    with personal data replaced by fakes, and it never gets production deliveries. Left out (the
+    API's default) makes a live one. It can't change after create.
+
+    A shadow destination must be `type="http"` (400 `SHADOW_DESTINATION_HTTP_ONLY`), can't use
+    a static IP, and its URL must be an external host or one of the organization's own tunnel
+    URLs (`.../t/<subdomain>/...`). Pro and Business plans only (403 `FEATURE_DISABLED`)."""
 
     # Deprecated fields; see `create_destination_body` for what each one does
     # on the wire.
@@ -350,6 +367,9 @@ class UpdateDestinationParams(HookbaseModel):
     use_static_ip: bool | None = None
     batch_size: int | None = None
     batch_window_seconds: int | None = None
+    purpose: DestinationPurpose | None = None
+    """A destination's purpose never changes. Sent only when set: the stored value is accepted
+    as a no-op, any other is a 409 `PURPOSE_IMMUTABLE` (create a new destination instead)."""
 
     # Deprecated fields; see `CreateDestinationParams` for each one's status.
     description: str | None = None

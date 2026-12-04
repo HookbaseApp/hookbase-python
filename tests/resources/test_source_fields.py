@@ -33,6 +33,8 @@ CREATE_FIELDS = {
     "ipDenylist", "encryptFields", "maskFields", "dedupEnabled", "dedupStrategy",
     "dedupWindowHours", "dedupCustomHeader", "transientMode", "allowedMethods",
     "catalogProvider",
+    # Header auth (API migration 0154), on create and update.
+    "verificationMethod", "verificationHeader",
 }
 
 # slug and catalogProvider are set once, on create; the strict update schema refuses both.
@@ -93,6 +95,8 @@ def test_a_full_create_serializes_every_field_under_its_wire_name() -> None:
         transient_mode=False,
         allowed_methods=["POST"],
         catalog_provider="stripe",
+        verification_method="header",
+        verification_header="X-Webhook-Token",
     )
     assert set(params.model_dump(by_alias=True, exclude_none=True)) == CREATE_FIELDS
 
