@@ -65,3 +65,14 @@ def test_models_added_in_4_3_are_exported():
         "RecoveryRun", "RecoveryItem", "EventRecovery", "PriorSourceSettings", "GithubTarget",
     ]
     assert [name for name in added if name not in m.__all__ or not hasattr(m, name)] == []
+
+
+def test_models_added_in_4_4_are_exported():
+    import hookbase.models as m
+
+    added = [
+        "DestinationPurpose", "RouteMode", "ShadowDelivery", "ShadowDeliveryStatus",
+        "ShadowDeliveryReason", "VerificationMethod", "EventDebugFilterEvaluation",
+        "EventDebugShadowSample",
+    ]
+    assert [name for name in added if name not in m.__all__ or not hasattr(m, name)] == []

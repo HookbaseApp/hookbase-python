@@ -102,6 +102,16 @@ client.sources.rotate_verify_token(wa.id)
 pending = client.sources.get_pending_verification("notion")
 client.sources.adopt_pending_verification("notion")
 
+# Header auth: check a static credential instead of the provider's signature. The credential is
+# the source's signing secret (omit it and one is generated): a bearer token, "username:password"
+# for basic, or the token a "header" source reads from verification_header.
+erp = client.sources.create({"name": "ERP", "slug": "erp", "verificationMethod": "header",
+                             "verificationHeader": "X-Webhook-Token"})
+token = erp.signing_secret                 # returned once; reveal_secret() and rotate_secret() later
+erp.verification_method, erp.verification_header   # "header", "x-webhook-token"
+client.sources.update(erp.id, {"verificationMethod": "bearer"})  # same token, header removed
+# Any other switch takes the new credential in the same update, as signingSecret
+
 # Connected sources: give Hookbase a least-privilege provider key (Stripe, GitHub or Paddle) and
 # it registers the webhook, holds its signing secret, and recovers events the provider failed to
 # deliver (Pro and Business). The key is never returned or logged, and ConnectSourceParams
@@ -155,6 +165,15 @@ bridge = client.destinations.create(CreateDestinationParams(
 result = client.destinations.test(bridge.id, payload={"type": "created"})
 result.event_type, result.event_type_exists, result.matching_endpoints
 
+# Shadow destinations (Pro and Business) get sampled copies of their routes' events, with personal
+# data replaced by fakes, for a dev tunnel or a preview deployment, and never production
+# deliveries. HTTP only, no static IP, and the URL is an external host or one of your tunnels.
+# purpose is fixed at create: an update leaves it out unless you set it.
+preview = client.destinations.create({"name": "Preview", "slug": "preview",
+                                      "url": "https://preview.example.com/hook",
+                                      "purpose": "shadow"})
+preview.purpose  # "shadow"; "live" for every other destination
+
 # Routes
 client.routes.create({"name": "Route", "sourceId": "src_id", "destinationId": "dst_id"})
 client.routes.get_circuit_status("route_id")
@@ -165,6 +184,16 @@ client.routes.reset_circuit("route_id")
 # opens instead.
 client.routes.update("route_id", {"holdOnCircuitOpen": False})
 client.routes.get("route_id").held_count  # get only; held_count_capped past 10,000
+
+# A route to a shadow destination is a shadow route: it copies sample_rate (0.0001 to 1, all
+# matching events when left out) of the events it matches, and makes no deliveries.
+shadow = client.routes.create({"name": "Preview copy", "sourceId": "src_id",
+                               "destinationId": preview.id, "sampleRate": 0.25})
+shadow.mode, shadow.sample_rate  # "shadow", 0.25; a live route reads "live", None
+client.routes.update(shadow.id, {"sampleRate": 0.05})
+# Each copy's outcome (copies never show up in deliveries), newest first, cursor-paged
+for copy in client.routes.list_shadow_deliveries(shadow.id, limit=50).auto_paging_iter():
+    print(copy.event_id, copy.status, copy.reason, copy.status_code)
 
 # Events & Deliveries
 client.events.list(source_id="src_id", from_date="2024-01-01")  # id or slug; unknown -> 404
@@ -293,6 +322,8 @@ for app in apps.auto_paging_iter():
     print(app.name)
 for event in client.events.list(limit=100).auto_paging_iter():
     print(event.id)
+for copy in client.routes.list_shadow_deliveries("route_id").auto_paging_iter():
+    print(copy.status)
 
 # Limit/offset with no total (deliveries): pages until one comes back short
 for delivery in client.deliveries.list(status="failed", limit=100).auto_paging_iter():
@@ -419,6 +450,29 @@ source = client.sources.create({"name": "GitHub", "slug": "github", "provider": 
 # `provider` is any string (hookbase.models.KNOWN_SOURCE_PROVIDERS lists today's values), so a
 # source with a provider newer than this package still parses.
 ```
+
+## Upgrading to 4.4
+
+- Shadow traffic: `Destination.purpose` (`"live"` or `"shadow"`) on create, get and list, and
+  `purpose` on `CreateDestinationParams`; `UpdateDestinationParams.purpose` is sent only when set
+  (a change is a 409 `PURPOSE_IMMUTABLE`). `Route.mode` (read-only: the destination's purpose)
+  and `Route.sample_rate` (None on a live route), and `sample_rate` on `CreateRouteParams` and
+  `UpdateRouteParams`, sent only when set. `routes.list_shadow_deliveries(id, limit=, cursor=)`
+  returns a cursor page of `ShadowDelivery` with `auto_paging_iter()`. `events.debug()` gains
+  `filter_evaluations` (`EventDebugFilterEvaluation`: each route's filter verdict, `mode`,
+  `sample_rate` and, for a shadow route, whether the event is in its sample).
+- Source header auth: `verification_method` (`"signature"`, `"bearer"`, `"basic"` or
+  `"header"`) and `verification_header` on `Source`, `CreateSourceParams` and
+  `UpdateSourceParams`. `clear=["verificationHeader"]` sends its null. The credential is the
+  signing secret, so it stays out of `repr()`, `str()` and validation errors.
+- `ShadowDelivery.status` and `reason`, `DestinationPurpose`, `RouteMode` and
+  `VerificationMethod` accept any string, with today's values listed for type checkers.
+- The shadow error codes (`SAMPLE_RATE_NOT_ALLOWED`, `SAMPLE_RATE_INVALID`,
+  `ROUTE_PURPOSE_CONFLICT`, `SHADOW_DESTINATION_HTTP_ONLY`, `SHADOW_DESTINATION_NOT_ALLOWED`,
+  `INVALID_CURSOR`, ...) arrive in `APIError.code`; a plan without shadow traffic is a
+  `ForbiddenError` with code `FEATURE_DISABLED`.
+- A cursor list that sends a `nextCursor` and no `hasMore` now reports `has_more` from the
+  cursor. Every list that already sent `hasMore` is unchanged.
 
 ## Upgrading to 4.3
 

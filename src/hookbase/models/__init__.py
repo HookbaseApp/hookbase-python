@@ -67,6 +67,7 @@ from .destinations import (
     BridgeEventTypeSource,
     CreateDestinationParams,
     Destination,
+    DestinationPurpose,
     DestinationSecret,
     DestinationType,
     DestinationWithSecret,
@@ -116,9 +117,11 @@ from .events import (
     EventDebugDelivery,
     EventDebugDestination,
     EventDebugEvent,
+    EventDebugFilterEvaluation,
     EventDebugInfo,
     EventDebugPatternHint,
     EventDebugRouteCircuit,
+    EventDebugShadowSample,
     EventDelivery,
     EventDetail,
     InboundEventStatus,
@@ -150,6 +153,10 @@ from .routes import (
     CircuitStatusInfo,
     CreateRouteParams,
     Route,
+    RouteMode,
+    ShadowDelivery,
+    ShadowDeliveryReason,
+    ShadowDeliveryStatus,
     UpdateRouteParams,
 )
 from .schemas import (
@@ -191,6 +198,7 @@ from .sources import (
     SourceWithSecret,
     UpdateSourceConnectionParams,
     UpdateSourceParams,
+    VerificationMethod,
 )
 from .subscriptions import (
     CreateSubscriptionParams,
@@ -282,6 +290,7 @@ __all__ = [
     "BridgeEventTypeSource",
     "CreateDestinationParams",
     "Destination",
+    "DestinationPurpose",
     "DestinationSecret",
     "DestinationType",
     "DestinationWithSecret",
@@ -336,6 +345,8 @@ __all__ = [
     "EventDebugDestination",
     "EventDebugPatternHint",
     "EventDebugRouteCircuit",
+    "EventDebugFilterEvaluation",
+    "EventDebugShadowSample",
     "EventDelivery",
     # Filters
     "CreateFilterParams",
@@ -367,7 +378,12 @@ __all__ = [
     "CircuitStatusInfo",
     "CreateRouteParams",
     "Route",
+    "RouteMode",
     "UpdateRouteParams",
+    # Shadow traffic
+    "ShadowDelivery",
+    "ShadowDeliveryReason",
+    "ShadowDeliveryStatus",
     # Schemas
     "CreateSchemaParams",
     "Schema",
@@ -388,6 +404,7 @@ __all__ = [
     "SourceWithSecret",
     "UpdateSourceParams",
     "IngestMethod",
+    "VerificationMethod",
     # Connected sources
     "ConnectionEnvironment",
     "ConnectionProvider",

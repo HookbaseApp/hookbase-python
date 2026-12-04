@@ -85,6 +85,23 @@ def test_cursor_page_no_more(mock_api, client):
     assert page.next_cursor is None
 
 
+@pytest.mark.parametrize(("resp", "expected"), [
+    # A list that sends hasMore keeps its word, even beside a cursor.
+    ({"data": [], "pagination": {"hasMore": False, "nextCursor": "c1"}}, (False, "c1")),
+    ({"data": [], "pagination": {"hasMore": True, "nextCursor": "c1"}}, (True, "c1")),
+    ({"events": [], "hasMore": False, "nextCursor": None}, (False, None)),
+    # One that sends only nextCursor (a shadow route's copies) has more while it hands one out.
+    ({"shadowDeliveries": [], "nextCursor": "c2"}, (True, "c2")),
+    ({"shadowDeliveries": [], "nextCursor": None}, (False, None)),
+    ({"shadowDeliveries": []}, (False, None)),
+])
+def test_cursor_has_more_without_has_more_follows_the_cursor(resp, expected):
+    from hookbase._pagination import _extract_cursor_data
+
+    _, has_more, next_cursor = _extract_cursor_data(resp, "shadowDeliveries")
+    assert (has_more, next_cursor) == expected
+
+
 def test_offset_next_page_keeps_the_data_key(mock_api, client):
     from hookbase._pagination import _fetch_offset_page
     from hookbase.models import Source

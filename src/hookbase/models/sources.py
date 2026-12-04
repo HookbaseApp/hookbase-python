@@ -44,6 +44,11 @@ IpFilterMode = Literal["none", "allowlist", "denylist", "both"]
 # HTTP verbs an ingest endpoint can be restricted to. OPTIONS is excluded: CORS preflight is
 # answered before ingest runs, so it is never gateable.
 IngestMethod = Literal["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"]
+#: How a source checks its requests. "signature" (the default) is the provider's own scheme. The
+#: others check a static credential, the source's signing secret: "bearer" (Authorization: Bearer
+#: <secret>), "basic" (Authorization: Basic <base64 username:password>) or "header" (the secret
+#: in the header named by verification_header). Any string, so a method added later still parses.
+VerificationMethod = Union[Literal["signature", "bearer", "basic", "header"], str]
 
 # The settings PATCH /api/sources/:id accepts an explicit null for (`.nullable()` in
 # updateSourceSchema). Naming one in `UpdateSourceParams.clear` sends that null. Null signingSecret
@@ -62,14 +67,15 @@ CLEARABLE_SOURCE_FIELDS: tuple[str, ...] = (
     "dedupWindowHours",
     "dedupCustomHeader",
     "allowedMethods",
+    "verificationHeader",
 )
 ClearableSourceField = Literal[
     "description", "provider", "signingSecret", "verifyToken", "rateLimitPerMinute",
     "ipAllowlist", "ipDenylist", "encryptFields", "maskFields", "dedupStrategy",
-    "dedupWindowHours", "dedupCustomHeader", "allowedMethods",
+    "dedupWindowHours", "dedupCustomHeader", "allowedMethods", "verificationHeader",
     "signing_secret", "verify_token", "rate_limit_per_minute", "ip_allowlist", "ip_denylist",
     "encrypt_fields", "mask_fields", "dedup_strategy", "dedup_window_hours",
-    "dedup_custom_header", "allowed_methods",
+    "dedup_custom_header", "allowed_methods", "verification_header",
 ]
 
 
@@ -295,6 +301,12 @@ class Source(HookbaseModel):
     #: notion) and it has not been set yet. Events are not verified until it is. For Notion, see
     #: Sources.get_pending_verification.
     awaiting_signing_secret: bool = False
+    #: How requests are checked: "signature" (the provider's scheme), or a static credential
+    #: ("bearer", "basic" or "header") that is the source's signing secret. "signature" when the
+    #: response doesn't say.
+    verification_method: VerificationMethod = "signature"
+    #: The header a "header" source reads its token from, lowercase. None for every other method.
+    verification_header: str | None = None
     #: Reject events whose signature fails verification. Defaults to False, in which case a
     #: failing event is flagged with signature_valid=False and delivered anyway.
     reject_invalid_signatures: bool = False
@@ -423,9 +435,20 @@ class CreateSourceParams(HookbaseModel):
     #:   - "operator": omit it and the API generates one, returned once on the created source.
     #:   - "public_key": the vendor's public key (PEM or base64).
     #:   - "built_in" (wise, wise-sandbox, aws-sns): send nothing; any secret is a 400.
+    #: With a verification_method other than "signature" it is the credential instead: the bearer
+    #: token, "username:password" (or its base64) for basic, or the header's token. Omit it and the
+    #: API generates one. A typed one must be 16 to 1024 visible ASCII characters with at least 8
+    #: different ones.
     signing_secret: str | None = Field(default=None, repr=False)
     #: Meta providers (whatsapp) only; a 400 for any other. Omit it and the API generates one.
     verify_token: str | None = Field(default=None, repr=False)
+    #: Check a static credential instead of the provider's signature: "bearer", "basic" or
+    #: "header" (with verification_header). None leaves it to the API, which uses "signature".
+    #: Wise and aws-sns can't use header auth (400).
+    verification_method: VerificationMethod | None = None
+    #: Required with verification_method="header", and only allowed with it: the header the sender
+    #: puts the token in, e.g. "X-Webhook-Token". Stored lowercase.
+    verification_header: str | None = None
     #: Reject events whose signature fails verification. Defaults to False.
     reject_invalid_signatures: bool | None = None
     rate_limit_per_minute: int | None = None
@@ -455,6 +478,17 @@ class UpdateSourceParams(HookbaseModel):
     signing_secret: str | None = Field(default=None, repr=False)
     #: Meta providers (whatsapp) only. "" regenerates it, as does clear=["verifyToken"].
     verify_token: str | None = Field(default=None, repr=False)
+    #: Switch how requests are checked: "signature", "bearer", "basic" or "header". The new
+    #: credential goes in signing_secret in the same update, except between "bearer" and "header",
+    #: which share a plain token and keep it. Switching to "header" needs verification_header
+    #: unless the source already has one; switching away from it removes the header. Switching
+    #: back to "signature" needs the provider's secret in signing_secret where the provider has
+    #: one. The API answers 400 when a switch lacks what it needs.
+    verification_method: VerificationMethod | None = None
+    #: The header a "header" source reads its token from. Only valid when the source's method is
+    #: (or becomes) "header", which always needs one; switching the method removes it.
+    #: clear=["verificationHeader"] sends the null the API accepts for it.
+    verification_header: str | None = None
     reject_invalid_signatures: bool | None = None
     rate_limit_per_minute: int | None = None
     ip_filter_mode: IpFilterMode | None = None
