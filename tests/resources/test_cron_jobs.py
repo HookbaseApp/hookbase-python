@@ -158,3 +158,81 @@ async def test_async_trigger_cron_job(mock_api):
     assert isinstance(result, CronJobExecution)
     assert result.latency_ms == 99
     await client.close()
+
+
+# GET /api/cron/:id/executions (fn_cron_get_executions, camelCased by the API). A scheduled run the
+# monthly event quota refused is a finished 'skipped' row: the reason in errorMessage, no response,
+# latency null, startedAt == completedAt.
+QUOTA_REASON = "Your organization has exceeded its monthly event limit. Please upgrade your plan."
+EXECUTION_ROWS = [
+    {
+        "id": "exec_3",
+        "cronJobId": "cron_1",
+        "status": "skipped",
+        "responseStatus": None,
+        "responseBody": None,
+        "errorMessage": QUOTA_REASON,
+        "latencyMs": None,
+        "startedAt": "2026-12-21T12:00:00.000Z",
+        "completedAt": "2026-12-21T12:00:00.000Z",
+    },
+    {
+        "id": "exec_2",
+        "cronJobId": "cron_1",
+        "status": "failed",
+        "responseStatus": 500,
+        "responseBody": "boom",
+        "errorMessage": None,
+        "latencyMs": 87,
+        "startedAt": "2026-12-21T11:00:00.000Z",
+        "completedAt": "2026-12-21T11:00:00.087Z",
+    },
+    {
+        "id": "exec_1",
+        "cronJobId": "cron_1",
+        "status": "success",
+        "responseStatus": 200,
+        "responseBody": "ok",
+        "errorMessage": None,
+        "latencyMs": 42,
+        "startedAt": "2026-12-21T10:00:00.000Z",
+        "completedAt": "2026-12-21T10:00:00.042Z",
+    },
+]
+
+
+def test_list_executions_with_a_skipped_run(mock_api, client):
+    mock_api.get("/api/cron/cron_1/executions").respond(200, json={"executions": EXECUTION_ROWS})
+    executions = client.cron_jobs.list_executions("cron_1")
+    assert [e.status for e in executions] == ["skipped", "failed", "success"]
+    skipped = executions[0]
+    assert skipped.error_message == QUOTA_REASON
+    assert skipped.response_status is None
+    assert skipped.response_body is None
+    assert skipped.latency_ms is None
+    assert skipped.started_at == skipped.completed_at == "2026-12-21T12:00:00.000Z"
+
+
+async def test_async_list_executions_with_a_skipped_run(mock_api, async_client):
+    mock_api.get("/api/cron/cron_1/executions").respond(200, json={"executions": EXECUTION_ROWS})
+    executions = await async_client.cron_jobs.list_executions("cron_1")
+    assert [e.status for e in executions] == ["skipped", "failed", "success"]
+    assert executions[0].error_message == QUOTA_REASON
+    assert executions[0].latency_ms is None
+
+
+def test_list_executions_with_a_status_added_later(mock_api, client):
+    # A status newer than this package must not make the whole list fail to decode.
+    row = {**EXECUTION_ROWS[1], "id": "exec_9", "status": "some_future_status"}
+    mock_api.get("/api/cron/cron_1/executions").respond(200, json={"executions": [row]})
+    assert client.cron_jobs.list_executions("cron_1")[0].status == "some_future_status"
+
+
+def test_execution_status_known_values():
+    from typing import get_args
+
+    from hookbase.models import CronJobExecutionStatus
+
+    assert set(get_args(get_args(CronJobExecutionStatus)[0])) == {
+        "success", "failed", "running", "skipped",
+    }

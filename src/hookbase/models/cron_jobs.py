@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 import json
-from typing import Literal
+from typing import Literal, Union
 
 from pydantic import Field, field_validator
 
 from ._base import SECRET_MODEL_CONFIG, HookbaseModel
 
-CronJobExecutionStatus = Literal["success", "failed", "running"]
+#: A cron job execution's status. running: sent, no answer yet. success: the target answered 2xx.
+#: failed: it answered otherwise, or not at all (see `error_message`). skipped: a scheduled run the
+#: organization's monthly event quota refused; it was not sent, `error_message` says why, and it
+#: has no response and no latency. Any string, so a status added later still parses.
+CronJobExecutionStatus = Union[Literal["success", "failed", "running", "skipped"], str]
 
 
 class CronJob(HookbaseModel):
@@ -61,7 +65,8 @@ class CronJobExecution(HookbaseModel):
     error: str | None = None
     """Why a ``trigger()`` failed (no response, DNS failure, timeout...)."""
     error_message: str | None = None
-    """The same, as stored on a past execution (``list_executions()``)."""
+    """The same, as stored on a past execution (``list_executions()``). On a ``skipped`` run, why
+    it was not sent (the organization is at its monthly event limit)."""
     cron_job_id: str | None = None
     response_body: str | None = None
     response_headers: str | None = None
