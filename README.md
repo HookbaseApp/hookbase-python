@@ -292,7 +292,7 @@ client.schemas.validate("sch_id", {"orderId": "ord_1"})  # .valid, .errors[].pat
 # Cron jobs
 client.cron_jobs.list()
 client.cron_jobs.trigger("cron_id")  # .status, .response_status, .error
-client.cron_jobs.list_executions("cron_id", limit=10)
+client.cron_jobs.list_executions("cron_id", limit=10)  # .status, .error_message, .latency_ms
 
 # Tunnels: the auth token is returned once, on create
 tunnel = client.tunnels.create({"name": "dev"})
@@ -453,6 +453,18 @@ source = client.sources.create({"name": "GitHub", "slug": "github", "provider": 
 # `provider` is any string (hookbase.models.KNOWN_SOURCE_PROVIDERS lists today's values), so a
 # source with a provider newer than this package still parses.
 ```
+
+## Upgrading to 4.4.1
+
+- **Fix:** `cron_jobs.list_executions()` raised a `ValidationError` when the job's history held an
+  execution with a status other than `success`, `failed` or `running`. The API now records a
+  scheduled run that the organization's monthly event quota refused as a `skipped` execution: it
+  was not sent, `error_message` says why, and `response_status`, `response_body` and `latency_ms`
+  are None. `CronJobExecutionStatus` gains `"skipped"` and, like `MessageStatus`, accepts any
+  string, so a status added later parses too.
+- **Typing:** because `CronJobExecutionStatus` now includes `str`, mypy reads
+  `CronJobExecution.status` as plain `str`. An exhaustive `match` or `assert_never` over its
+  literals no longer type-checks.
 
 ## Upgrading to 4.4
 
