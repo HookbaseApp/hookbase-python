@@ -22,6 +22,9 @@ class Filter(HookbaseModel):
     description: str | None = None
     conditions: list[FilterCondition] = []
     logic: str = "AND"
+    is_active: bool = True
+    """Whether the filter is on. While it is off, routes that use it by filter id stop applying it
+    and forward every event that passes their schema; inline route conditions are unaffected."""
     created_at: str = ""
     updated_at: str = ""
 
@@ -47,6 +50,12 @@ class UpdateFilterParams(HookbaseModel):
     description: str | None = None
     conditions: list[FilterCondition] | None = None
     logic: str | None = None
+    is_active: bool | None = None
+    """Turn the filter off or back on (a filter is always created on); sent as ``isActive``, None
+    is not sent. While it is off, routes that use it by filter id forward every event that passes
+    their schema, which can mean more deliveries; inline route conditions are unaffected. True
+    re-checks the saved conditions and is a 400 if a saved regex is unsafe: send new
+    ``conditions`` with it."""
 
 
 class FilterTestInput(HookbaseModel):

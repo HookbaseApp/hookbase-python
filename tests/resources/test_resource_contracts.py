@@ -14,6 +14,8 @@ import pytest
 from hookbase import AsyncHookbase
 from hookbase.models import (
     CreateTunnelParams,
+    FilterCondition,
+    UpdateFilterParams,
     UpdateTunnelParams,
 )
 
@@ -470,6 +472,42 @@ def test_filters_test_sends_uppercase_logic(mock_api, client):
         "conditions": [{"field": "type", "operator": "equals", "value": "x"}],
         "payload": {"type": "x"}, "logic": "OR",
     }
+
+
+def test_filters_read_is_active(mock_api, client):
+    mock_api.get("/api/filters").mock(return_value=httpx.Response(200, json={
+        "filters": [{**FILTER, "isActive": False}],
+        "pagination": {"total": 1, "page": 1, "pageSize": 20},
+    }))
+    mock_api.get("/api/filters/flt_1").mock(
+        return_value=httpx.Response(200, json={"filter": {**FILTER, "isActive": True}})
+    )
+    [listed] = client.filters.list().data
+    assert listed.is_active is False
+    assert client.filters.get("flt_1").is_active is True
+
+
+def test_filters_update_sends_is_active(mock_api, client):
+    patch = mock_api.patch("/api/filters/flt_1").mock(
+        return_value=httpx.Response(200, json={"success": True})
+    )
+    client.filters.update("flt_1", UpdateFilterParams(is_active=False))
+    assert sent_body(patch) == {"isActive": False}
+    cond = FilterCondition(field="type", operator="equals", value="x")
+    client.filters.update("flt_1", UpdateFilterParams(is_active=True, conditions=[cond]))
+    assert sent_body(patch) == {
+        "conditions": [{"field": "type", "operator": "equals", "value": "x"}], "isActive": True,
+    }
+    client.filters.update("flt_1", UpdateFilterParams(name="F"))
+    assert sent_body(patch) == {"name": "F"}
+
+
+async def test_async_filters_update_sends_is_active(mock_api, async_client):
+    patch = mock_api.patch("/api/filters/flt_1").mock(
+        return_value=httpx.Response(200, json={"success": True})
+    )
+    await async_client.filters.update("flt_1", UpdateFilterParams(is_active=False))
+    assert sent_body(patch) == {"isActive": False}
 
 
 async def test_async_filters(mock_api, async_client):
