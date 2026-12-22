@@ -454,7 +454,7 @@ source = client.sources.create({"name": "GitHub", "slug": "github", "provider": 
 # source with a provider newer than this package still parses.
 ```
 
-## Upgrading to 4.4.1
+## Upgrading to 4.5
 
 - **Fix:** `cron_jobs.list_executions()` raised a `ValidationError` when the job's history held an
   execution with a status other than `success`, `failed` or `running`. The API now records a
